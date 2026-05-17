@@ -93,7 +93,7 @@ class AppointmentController extends Controller
         AppointmentSlot::updateOrCreate(
             [
                 'slot_date' => $request->slot_date,
-                'slot_time' => $request->slot_time,
+                'slot_time' => AppointmentSlot::normalizeTime($request->slot_time),
             ],
             [
                 'max_appointments' => $request->max_appointments,
@@ -120,9 +120,9 @@ class AppointmentController extends Controller
 
         $slot->update([
             'slot_date' => $request->slot_date,
-            'slot_time' => $request->slot_time,
+            'slot_time' => AppointmentSlot::normalizeTime($request->slot_time),
             'max_appointments' => $request->max_appointments,
-            'is_available' => $request->is_available,
+            'is_available' => (bool) $request->is_available,
         ]);
 
         return redirect()->route('admin.appointments.slots')->with('success', 'Schedule updated.');

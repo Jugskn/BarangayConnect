@@ -34,36 +34,20 @@ class AppointmentController extends Controller
             abort(403);
         }
 
-        $availableSchedules = AppointmentSlot::where('is_available', true)
-            ->whereDate('slot_date', '>=', today()->toDateString())
+        $availableSchedules = AppointmentSlot::available()
+            ->fromToday()
             ->orderBy('slot_date')
             ->orderBy('slot_time')
             ->get();
 
-        $availableDates = $availableSchedules->pluck('slot_date')->unique()->map(function ($date) {
-            return $date instanceof Carbon ? $date->format('Y-m-d') : Carbon::parse($date)->format('Y-m-d');
-        });
-
-        $defaultDate = $availableDates->first() ?? today()->format('Y-m-d');
-
-        $availableTimes = $availableSchedules
-            ->where('slot_date', $defaultDate)
-            ->map(function ($slot) {
-                $booked = Appointment::whereDate('appointment_date', $slot->slot_date)
-                    ->whereTime('appointment_time', $slot->slot_time)
-                    ->whereIn('status', ['scheduled', 'confirmed', 'rescheduled'])
-                    ->count();
-
-                return [
-                    'id' => $slot->id,
-                    'time' => Carbon::parse($slot->slot_time)->format('H:i'),
-                    'available' => $booked < $slot->max_appointments,
-                ];
-            })
-            ->filter(function ($slot) {
-                return $slot['available'];
-            })
+        $availableDates = $availableSchedules
+            ->map(fn (AppointmentSlot $slot) => $slot->dateKey())
+            ->unique()
             ->values();
+
+        $defaultDate = old('slot_date', $availableDates->first() ?? today()->toDateString());
+
+        $availableTimes = $this->bookingOptionsForDate($availableSchedules, $defaultDate);
 
         return view('resident.appointments.create', compact('documentRequest', 'defaultDate', 'availableDates', 'availableTimes'));
     }
@@ -87,30 +71,26 @@ class AppointmentController extends Controller
             abort_if($dr->resident_id !== $resident->id, 403);
         }
 
-        $slot = AppointmentSlot::where('id', $request->schedule_id)
-            ->where('slot_date', $request->slot_date)
-            ->where('is_available', true)
-            ->first();
+        $slot = AppointmentSlot::available()->find($request->schedule_id);
 
-        if (! $slot) {
-            return back()->withErrors(['slot_date' => 'Selected schedule is not available.']);
+        if (! $slot || ! $slot->matchesDate($request->slot_date)) {
+            return back()
+                ->withInput()
+                ->withErrors(['slot_date' => 'Selected schedule is not available.']);
         }
 
-        $booked = Appointment::whereDate('appointment_date', $slot->slot_date)
-            ->whereTime('appointment_time', $slot->slot_time)
-            ->whereIn('status', ['scheduled', 'confirmed', 'rescheduled'])
-            ->count();
-
-        if ($booked >= $slot->max_appointments) {
-            return back()->withErrors(['slot_date' => 'This slot is fully booked.']);
+        if (! $slot->hasCapacity()) {
+            return back()
+                ->withInput()
+                ->withErrors(['slot_date' => 'This slot is fully booked.']);
         }
 
         $appt = Appointment::create([
             'document_request_id' => $request->document_request_id,
             'resident_id' => $resident->id,
             'schedule_id' => $slot->id,
-            'appointment_date' => $slot->slot_date,
-            'appointment_time' => $slot->slot_time,
+            'appointment_date' => $slot->dateKey(),
+            'appointment_time' => $slot->timeKey(),
             'status' => 'scheduled',
         ]);
 
@@ -140,7 +120,7 @@ class AppointmentController extends Controller
 
         $appointment->update([
             'appointment_date' => $request->slot_date,
-            'appointment_time' => $request->slot_time,
+            'appointment_time' => AppointmentSlot::normalizeTime($request->slot_time),
             'status' => 'rescheduled',
         ]);
 
@@ -160,28 +140,24 @@ class AppointmentController extends Controller
     {
         $request->validate(['date' => 'required|date']);
 
-        $slots = AppointmentSlot::whereDate('slot_date', $request->date)
-            ->where('is_available', true)
+        $slots = AppointmentSlot::available()
+            ->whereDate('slot_date', $request->date)
             ->orderBy('slot_time')
             ->get()
-            ->map(function ($slot) {
-                $booked = Appointment::whereDate('appointment_date', $slot->slot_date)
-                    ->whereTime('appointment_time', $slot->slot_time)
-                    ->whereIn('status', ['scheduled', 'confirmed', 'rescheduled'])
-                    ->count();
-
-                return [
-                    'id' => $slot->id,
-                    'time' => Carbon::parse($slot->slot_time)->format('H:i'),
-                    'available' => $booked < $slot->max_appointments,
-                ];
-            })
-            ->filter(function ($slot) {
-                return $slot['available'];
-            })
+            ->map(fn (AppointmentSlot $slot) => $slot->toBookingOption())
+            ->filter(fn (array $slot) => $slot['available'])
             ->values();
 
         return response()->json($slots);
+    }
+
+    private function bookingOptionsForDate($schedules, string $date): \Illuminate\Support\Collection
+    {
+        return $schedules
+            ->filter(fn (AppointmentSlot $slot) => $slot->dateKey() === Carbon::parse($date)->toDateString())
+            ->map(fn (AppointmentSlot $slot) => $slot->toBookingOption())
+            ->filter(fn (array $slot) => $slot['available'])
+            ->values();
     }
 
     private function resident(): ?Resident

@@ -217,7 +217,7 @@ class DatabaseSeeder extends Seeder
                 foreach ($times as $time) {
                     \App\Models\AppointmentSlot::create([
                         'slot_date' => $date->format('Y-m-d'),
-                        'slot_time' => $time,
+                        'slot_time' => \App\Models\AppointmentSlot::normalizeTime($time),
                         'max_appointments' => 5,
                         'is_available' => true,
                     ]);

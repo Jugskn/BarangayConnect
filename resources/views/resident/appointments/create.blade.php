@@ -61,7 +61,6 @@
                             @if($availableDates->isEmpty())
                                 <option value="">No available dates</option>
                             @else
-                                <option value="">Select a date</option>
                                 @foreach($availableDates as $date)
                                     <option value="{{ $date }}" @selected(old('slot_date', $defaultDate) === $date)>{{ \Carbon\Carbon::parse($date)->format('M d, Y') }}</option>
                                 @endforeach
@@ -77,10 +76,13 @@
                             required
                             class="mt-3 w-full rounded-3xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                         >
-                            <option value="">Choose a date first</option>
-                            @foreach($availableTimes ?? [] as $time)
-                                <option value="{{ $time['id'] }}" @selected(old('schedule_id') == $time['id'])>{{ \Carbon\createFromFormat('H:i', $time['time'])->format('g:i A') }}</option>
-                            @endforeach
+                            @if(($availableTimes ?? collect())->isEmpty())
+                                <option value="">No available times for this date</option>
+                            @else
+                                @foreach($availableTimes as $time)
+                                    <option value="{{ $time['id'] }}" @selected(old('schedule_id') == $time['id'])>{{ $time['label'] }}</option>
+                                @endforeach
+                            @endif
                         </select>
                     </label>
                 </div>
@@ -138,31 +140,47 @@
 <script>
 const slotDate = document.getElementById('slotDate');
 const slotTime = document.getElementById('slotTime');
+const preferredScheduleId = @json(old('schedule_id'));
 
-const loadAvailableTimes = (selectedDate) => {
-    slotTime.innerHTML = '<option>Loading…</option>';
+const loadAvailableTimes = (selectedDate, keepScheduleId = null) => {
+    if (!selectedDate) {
+        slotTime.innerHTML = '<option value="">Choose a date first</option>';
+        return;
+    }
 
-    fetch(`{{ route('resident.appointment-slots') }}?date=${selectedDate}`)
-        .then(response => response.json())
+    slotTime.innerHTML = '<option value="">Loading…</option>';
+
+    fetch(`{{ route('resident.appointment-slots') }}?date=${encodeURIComponent(selectedDate)}`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('Failed to load slots');
+            }
+            return response.json();
+        })
         .then(rows => {
-            slotTime.innerHTML = '<option value="">Select a time</option>';
             if (!rows.length) {
                 slotTime.innerHTML = '<option value="">No slots available for this date</option>';
                 return;
             }
 
-            let addedOptionCount = 0;
+            slotTime.innerHTML = '';
+            let selected = false;
+
             rows.forEach(row => {
-                if (!row.available) return;
                 const option = document.createElement('option');
                 option.value = row.id;
-                option.textContent = row.time;
+                option.textContent = row.label || row.time;
+
+                if (keepScheduleId && String(row.id) === String(keepScheduleId)) {
+                    option.selected = true;
+                    selected = true;
+                }
+
                 slotTime.appendChild(option);
-                addedOptionCount += 1;
             });
 
-            if (addedOptionCount === 0) {
-                slotTime.innerHTML = '<option value="">No available times</option>';
+            if (!selected && slotTime.options.length > 0) {
+                slotTime.options[0].selected = true;
             }
         })
         .catch(() => {
@@ -175,7 +193,7 @@ slotDate?.addEventListener('change', function() {
 });
 
 if (slotDate?.value) {
-    loadAvailableTimes(slotDate.value);
+    loadAvailableTimes(slotDate.value, preferredScheduleId);
 }
 </script>
 @endpush
