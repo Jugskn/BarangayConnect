@@ -5,7 +5,7 @@ NIXPACKS_PHP_ROOT_DIR = "/app/public"
 
 [phases.setup]
 nixPkgs = [
-  "nodejs_20",
+  "nodejs_22",
   "php84",
   "php84Packages.composer",
   "php84Extensions.bcmath",
