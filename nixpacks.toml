@@ -6,17 +6,17 @@ NIXPACKS_PHP_ROOT_DIR = "/app/public"
 [phases.setup]
 nixPkgs = [
   "nodejs_20",
-  "php82",
-  "php82Packages.composer",
-  "php82Extensions.bcmath",
-  "php82Extensions.gd",
-  "php82Extensions.intl",
-  "php82Extensions.mbstring",
-  "php82Extensions.opcache",
-  "php82Extensions.pdo",
-  "php82Extensions.pdo_mysql",
-  "php82Extensions.xml",
-  "php82Extensions.zip",
+  "php84",
+  "php84Packages.composer",
+  "php84Extensions.bcmath",
+  "php84Extensions.gd",
+  "php84Extensions.intl",
+  "php84Extensions.mbstring",
+  "php84Extensions.opcache",
+  "php84Extensions.pdo",
+  "php84Extensions.pdo_mysql",
+  "php84Extensions.xml",
+  "php84Extensions.zip",
 ]
 
 [phases.install]
